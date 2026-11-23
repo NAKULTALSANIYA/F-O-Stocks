@@ -1,0 +1,23 @@
+{
+  "name": "nse-stock-options-intelligence-platform",
+  "version": "1.0.0",
+  "description": "NSE Stock Options & Corporate Events Intelligence Platform for Indian Market Traders",
+  "scripts": {
+    "start:backend": "cd backend && npm start",
+    "dev:backend": "cd backend && npm run dev",
+    "start:frontend": "cd frontend && npm run dev",
+    "build:frontend": "cd frontend && npm run build",
+    "test:backend": "cd backend && node testDirect.js"
+  },
+  "keywords": [
+    "nse",
+    "fno",
+    "options",
+    "option-chain",
+    "corporate-events",
+    "amfi",
+    "mern"
+  ],
+  "author": "",
+  "license": "ISC"
+}

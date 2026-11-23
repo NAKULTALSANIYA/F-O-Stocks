@@ -1,0 +1,20 @@
+node_modules
+.env
+
+
+# Log files
+*.log
+
+# Dependency directories
+node_modules/
+.pnp
+.pnp.js
+
+# Vite
+.vite
+dist/
+build/
+*.tsbuildinfo
+
+# Testing
+coverage/
