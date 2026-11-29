@@ -4,10 +4,10 @@ let isConnected = false;
 let dbMode = 'DISCONNECTED'; // 'MONGODB' or 'IN_MEMORY_FALLBACK'
 
 const connectDB = async () => {
-  const uri = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/nse_fno_intelligence';
+  const uri = process.env.MONGODB_URI || 'mongodb+srv://nakultalsaniya6992_db_user:l5iOCBUe1xbSx7DE@fo.mwlffri.mongodb.net/nse_fno_intelligence?retryWrites=true&w=majority';
   try {
     const conn = await mongoose.connect(uri, {
-      serverSelectionTimeoutMS: 2500,
+      serverSelectionTimeoutMS: 8000,
     });
     isConnected = true;
     dbMode = 'MONGODB';

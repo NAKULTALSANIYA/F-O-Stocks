@@ -7,6 +7,7 @@ const { Server } = require('socket.io');
 
 const { connectDB } = require('./src/config/db');
 const dataService = require('./src/services/dataService');
+const liveMarketService = require('./src/services/liveMarketService');
 const apiRoutes = require('./src/routes');
 const { errorHandler, notFound } = require('./src/middleware/errorMiddleware');
 const CronScheduler = require('./src/jobs/cronScheduler');
@@ -58,6 +59,9 @@ app.use(errorHandler);
 io.on('connection', (socket) => {
   console.log(`[Socket.IO] Trader connected: ${socket.id}`);
 
+  // Send initial live indices snapshot immediately
+  socket.emit('market:indices', liveMarketService.getIndices());
+
   // Channel subscription for individual stock tick streams
   socket.on('subscribe:stock', (symbol) => {
     if (symbol) {
@@ -89,6 +93,19 @@ async function startServer() {
   // Start Cron Scheduler for background sync jobs
   const cronScheduler = new CronScheduler(io);
   cronScheduler.start();
+
+  // Start Live Market Quotes Sync & Streaming
+  liveMarketService.startPeriodicSync(dataService, io);
+
+  server.on('error', (err) => {
+    if (err.code === 'EADDRINUSE') {
+      console.error(`\n❌ [PORT CONFLICT] Port ${PORT} is already in use by another process.`);
+      console.error(`💡 Tip: Run 'lsof -ti :${PORT} | xargs kill -9' to free port ${PORT}, or change PORT in backend/.env.\n`);
+      process.exit(1);
+    } else {
+      console.error('[Server Error]', err);
+    }
+  });
 
   server.listen(PORT, () => {
     console.log(`=======================================================`);

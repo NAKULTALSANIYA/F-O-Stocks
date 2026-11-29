@@ -44,7 +44,49 @@ const getAnnouncementsBySymbol = async (req, res) => {
   }
 };
 
+// @desc    Ingest or create a new corporate announcement (SEBI Regulation 30 disclosure)
+// @route   POST /api/announcements
+const createAnnouncement = async (req, res) => {
+  try {
+    const {
+      symbol,
+      companyName,
+      headline,
+      details,
+      category = 'General Announcement',
+      filingDate,
+      exchange = 'NSE',
+      sourceUrl,
+      attachmentUrl,
+    } = req.body;
+
+    if (!symbol || !headline || !details) {
+      return sendError(res, 'Symbol, headline, and details are required', 400);
+    }
+
+    const stock = await dataService.getStockBySymbol(symbol);
+    const resolvedName = companyName || (stock ? stock.companyName : symbol);
+
+    const announcement = await dataService.createAnnouncement({
+      symbol: symbol.toUpperCase(),
+      companyName: resolvedName,
+      headline,
+      details,
+      category,
+      filingDate: filingDate ? new Date(filingDate) : new Date(),
+      exchange,
+      sourceUrl: sourceUrl || `https://www.nseindia.com/companies-listing/corporate-filings-announcements?symbol=${symbol.toUpperCase()}`,
+      attachmentUrl,
+    });
+
+    return sendSuccess(res, announcement, 'Announcement recorded successfully', 201);
+  } catch (err) {
+    return sendError(res, err.message, 500);
+  }
+};
+
 module.exports = {
   getAnnouncements,
   getAnnouncementsBySymbol,
+  createAnnouncement,
 };

@@ -2,14 +2,12 @@
 class MemoryStore {
   constructor() {
     this.collections = {
-      users: [],
       stocks: [],
       focontracts: [],
       optionsnapshots: [],
       corporateevents: [],
       announcements: [],
       news: [],
-      watchlists: [],
       alerts: [],
       notifications: [],
       datasynclogs: [],
@@ -101,6 +99,12 @@ class MemoryStore {
   clear(collectionName) {
     const key = collectionName.toLowerCase();
     this.collections[key] = [];
+  }
+
+  set(collectionName, dataArray) {
+    const key = collectionName.toLowerCase();
+    this.collections[key] = Array.isArray(dataArray) ? [...dataArray] : [dataArray];
+    return this.collections[key];
   }
 }
 

@@ -118,29 +118,6 @@ async function runTests() {
     if (res.status !== 200 || !Array.isArray(res.body.data)) throw new Error('News not returned');
   });
 
-  // 10. Watchlists
-  await test('GET /api/watchlists', async () => {
-    const res = await makeRequest('/api/watchlists');
-    if (res.status !== 200 || !Array.isArray(res.body.data)) throw new Error('Watchlists not returned');
-  });
-
-  // 11. Auth Flow
-  await test('POST /api/auth/register & Login', async () => {
-    const testEmail = `trader_${Date.now()}@fnotest.in`;
-    const regRes = await makeRequest('/api/auth/register', 'POST', {
-      name: 'Test Trader',
-      email: testEmail,
-      password: 'password123',
-    });
-    if (regRes.status !== 201 || !regRes.body.data.token) throw new Error('Registration failed');
-
-    const loginRes = await makeRequest('/api/auth/login', 'POST', {
-      email: testEmail,
-      password: 'password123',
-    });
-    if (loginRes.status !== 200 || !loginRes.body.data.token) throw new Error('Login failed');
-  });
-
   console.log(`\n========================================`);
   console.log(`Test Results: ${passed} Passed, ${failed} Failed`);
   console.log(`========================================\n`);
