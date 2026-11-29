@@ -6,9 +6,7 @@ const {
   updateAlert,
   deleteAlert,
 } = require('../controllers/alertController');
-const { protect } = require('../middleware/authMiddleware');
 
-router.use(protect);
 router.route('/')
   .get(getAlerts)
   .post(createAlert);

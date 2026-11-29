@@ -1,5 +1,6 @@
 const dataService = require('../services/dataService');
 const providerManager = require('../providers/providerManager');
+const liveMarketService = require('../services/liveMarketService');
 const { getDbStatus } = require('../config/db');
 const { sendSuccess, sendError } = require('../utils/responseFormatter');
 
@@ -48,6 +49,7 @@ const getDashboardSummary = async (req, res) => {
         highImpactNewsCount: highImpactNews.length,
       },
       sections: {
+        allStocks: stocks.map(s => ({ symbol: s.symbol, pChange: s.pChange, currentPrice: s.currentPrice })),
         recentlyUpdatedStocks: stocks.slice(0, 8),
         upcomingResults: upcomingResults.slice(0, 6),
         upcomingDividends: upcomingDividends.slice(0, 6),
@@ -59,9 +61,11 @@ const getDashboardSummary = async (req, res) => {
         topOI,
       },
       notifications: notifications.slice(0, 5),
+      indices: liveMarketService.getIndices(),
       systemStatus: {
         database: dbStatus,
         marketDataProvider: providerStatus,
+        universe: liveMarketService.getUniverseSyncStatus(),
         marketSession: {
           exchange: 'NSE',
           tradingDay: 'Trading Day',

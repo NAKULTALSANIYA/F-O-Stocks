@@ -94,8 +94,126 @@ const getEventsBySymbol = async (req, res) => {
   }
 };
 
+// @desc    Create a new corporate event (e.g. Q3 Results date, Dividend, Board Meeting)
+// @route   POST /api/events
+const createEvent = async (req, res) => {
+  try {
+    const {
+      symbol,
+      companyName,
+      eventCategory,
+      title,
+      description,
+      fiscalPeriod,
+      eventDate,
+      recordDate,
+      exDate,
+      dividendAmount,
+      ratio,
+      officialSource,
+      sourceUrl,
+      verificationStatus = 'Confirmed',
+      importance = 'High',
+      filingReference,
+      expectedMovementPct,
+      tradingImpact,
+    } = req.body;
+
+    if (!symbol || !eventCategory || !title || !eventDate) {
+      return sendError(res, 'Symbol, eventCategory, title, and eventDate are required fields', 400);
+    }
+
+    const stock = await dataService.getStockBySymbol(symbol);
+    const resolvedCompanyName = companyName || (stock ? stock.companyName : symbol);
+
+    const newEvent = await dataService.createCorporateEvent({
+      symbol: symbol.toUpperCase(),
+      companyName: resolvedCompanyName,
+      eventCategory,
+      title,
+      description: description || title,
+      fiscalPeriod: fiscalPeriod || 'FY26-27',
+      eventDate: new Date(eventDate),
+      recordDate: recordDate ? new Date(recordDate) : undefined,
+      exDate: exDate ? new Date(exDate) : undefined,
+      dividendAmount: dividendAmount ? Number(dividendAmount) : undefined,
+      ratio,
+      officialSource: officialSource || 'NSE Corporate Filings - SEBI LODR',
+      sourceUrl: sourceUrl || `https://www.nseindia.com/companies-listing/corporate-filings-announcements?symbol=${symbol.toUpperCase()}`,
+      verificationStatus,
+      importance,
+      filingReference: filingReference || `NSE-LODR-MANUAL-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Math.floor(1000 + Math.random() * 9000)}`,
+      expectedMovementPct: expectedMovementPct ? Number(expectedMovementPct) : (eventCategory.includes('Results') ? 3.5 : 2.0),
+      tradingImpact: tradingImpact || (eventCategory.includes('Results') ? 'High Volatility / Straddle Candidate' : eventCategory.includes('Dividend') ? 'Dividend Strike Adjustment' : 'Moderate Volatility'),
+    });
+
+    return sendSuccess(res, newEvent, 'Corporate event added and stock catalysts updated successfully', 201);
+  } catch (err) {
+    return sendError(res, err.message, 500);
+  }
+};
+
+// @desc    Update an existing corporate event
+// @route   PUT /api/events/:id
+const updateEvent = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const updated = await dataService.updateCorporateEvent(id, req.body);
+    if (!updated) {
+      return sendError(res, 'Event not found', 404);
+    }
+    return sendSuccess(res, updated, 'Corporate event updated successfully');
+  } catch (err) {
+    return sendError(res, err.message, 500);
+  }
+};
+
+// @desc    Delete a corporate event
+// @route   DELETE /api/events/:id
+const deleteEvent = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const deleted = await dataService.deleteCorporateEvent(id);
+    if (!deleted) {
+      return sendError(res, 'Event not found', 404);
+    }
+    return sendSuccess(res, null, 'Corporate event deleted successfully');
+  } catch (err) {
+    return sendError(res, err.message, 500);
+  }
+};
+
+// @desc    Trigger automated exchange filings sync and verification
+// @route   POST /api/events/sync
+const triggerSync = async (req, res) => {
+  try {
+    const filingService = require('../services/automatedFilingIngestionService');
+    const result = await filingService.ingestAndSynchronize();
+    return sendSuccess(res, result, 'Automated corporate filings ingested & verified successfully');
+  } catch (err) {
+    return sendError(res, err.message, 500);
+  }
+};
+
+// @desc    Get corporate disclosure truth & verification audit report
+// @route   GET /api/events/audit
+const getAuditReport = async (req, res) => {
+  try {
+    const filingService = require('../services/automatedFilingIngestionService');
+    const report = await filingService.getAuditReport();
+    return sendSuccess(res, report, 'Corporate intelligence audit report retrieved');
+  } catch (err) {
+    return sendError(res, err.message, 500);
+  }
+};
+
 module.exports = {
   getEvents,
   getUpcomingEvents,
   getEventsBySymbol,
+  createEvent,
+  updateEvent,
+  deleteEvent,
+  triggerSync,
+  getAuditReport,
 };

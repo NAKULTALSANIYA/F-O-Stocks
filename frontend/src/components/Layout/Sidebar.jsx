@@ -8,20 +8,29 @@ import {
   Activity,
   SlidersHorizontal,
   Flame,
+  Target,
   Calendar,
   DollarSign,
   Users,
   Briefcase,
   Megaphone,
   Newspaper,
-  Bookmark,
   BellRing,
   Settings,
   ChevronLeft,
   ChevronRight,
+  X,
 } from 'lucide-react';
 
-export const Sidebar = ({ isCollapsed, setIsCollapsed, openProviderModal }) => {
+export const Sidebar = ({
+  isCollapsed,
+  setIsCollapsed,
+  openProviderModal,
+  openUniverseModal,
+  totalUniverseCount,
+  isMobile = false,
+  closeMobileMenu,
+}) => {
   const sections = [
     {
       title: 'MARKET OVERVIEW',
@@ -37,6 +46,7 @@ export const Sidebar = ({ isCollapsed, setIsCollapsed, openProviderModal }) => {
       title: 'OPTIONS INTELLIGENCE',
       items: [
         { name: 'Option Chain Matrix', to: '/options', icon: SlidersHorizontal },
+        { name: 'Straddle Radar', to: '/straddles', icon: Target, badge: 'HOT' },
         { name: 'Options Screener', to: '/screener', icon: Activity },
         { name: 'Market Movers', to: '/stocks?sort=pChange&order=desc', icon: Flame },
       ],
@@ -53,9 +63,8 @@ export const Sidebar = ({ isCollapsed, setIsCollapsed, openProviderModal }) => {
       ],
     },
     {
-      title: 'PERSONAL',
+      title: 'ALERTS & MONITORING',
       items: [
-        { name: 'My Watchlist', to: '/watchlist', icon: Bookmark },
         { name: 'My Alerts', to: '/alerts', icon: BellRing },
       ],
     },
@@ -63,43 +72,59 @@ export const Sidebar = ({ isCollapsed, setIsCollapsed, openProviderModal }) => {
 
   return (
     <aside
-      className={`bg-[#0A111E] border-r border-[#223148] flex flex-col justify-between shrink-0 select-none hidden md:flex transition-all duration-200 z-30 min-h-[calc(100vh-53px)] ${
-        isCollapsed ? 'w-16' : 'w-60'
+      className={`bg-term-sidebar border-r border-term-border flex flex-col justify-between shrink-0 select-none transition-all duration-200 z-30 ${
+        isMobile
+          ? 'w-full h-full'
+          : `hidden md:flex min-h-[calc(100vh-53px)] ${isCollapsed ? 'w-16' : 'w-60'}`
       }`}
     >
       {/* Top Header Logo */}
-      <div className="p-3.5 border-b border-[#223148] flex items-center justify-between">
-        <NavLink to="/" className="flex items-center space-x-2.5 overflow-hidden">
+      <div className="p-3.5 border-b border-term-border flex items-center justify-between">
+        <NavLink
+          to="/"
+          onClick={() => isMobile && closeMobileMenu?.()}
+          className="flex items-center space-x-2.5 overflow-hidden"
+        >
           <div className="w-8 h-8 rounded bg-gradient-to-tr from-[#4F8CFF] to-[#3B7BF6] flex items-center justify-center font-bold text-white text-xs tracking-wider shadow-md shrink-0">
             NSE
           </div>
-          {!isCollapsed && (
+          {(!isCollapsed || isMobile) && (
             <div className="truncate">
-              <span className="font-bold text-xs tracking-wide text-[#F1F5F9] block leading-tight">
+              <span className="font-bold text-xs tracking-wide text-term-text block leading-tight">
                 OPTIONS INTELLIGENCE
               </span>
-              <span className="text-[9px] text-[#94A3B8] font-mono tracking-wider block">
+              <span className="text-[9px] text-term-muted font-mono tracking-wider block">
                 INSTITUTIONAL RESEARCH
               </span>
             </div>
           )}
         </NavLink>
 
-        <button
-          onClick={() => setIsCollapsed(!isCollapsed)}
-          className="text-[#94A3B8] hover:text-white p-1 rounded hover:bg-[#152236] transition"
-          title={isCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
-        >
-          {isCollapsed ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronLeft className="w-3.5 h-3.5" />}
-        </button>
+        {isMobile ? (
+          <button
+            onClick={closeMobileMenu}
+            className="text-term-muted hover:text-term-text p-1.5 rounded hover:bg-term-elevated transition"
+            title="Close navigation"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        ) : (
+          <button
+            onClick={() => setIsCollapsed(!isCollapsed)}
+            className="text-term-muted hover:text-term-text p-1 rounded hover:bg-term-elevated transition"
+            title={isCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
+          >
+            {isCollapsed ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronLeft className="w-3.5 h-3.5" />}
+          </button>
+        )}
       </div>
 
       {/* Navigation Sections */}
       <div className="flex-1 overflow-y-auto py-2.5 px-2 space-y-4">
         {sections.map((section, sIdx) => (
           <div key={sIdx} className="space-y-0.5">
-            {!isCollapsed && (
-              <div className="px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-[#94A3B8]/80 font-mono">
+            {(!isCollapsed || isMobile) && (
+              <div className="px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-term-muted font-mono">
                 {section.title}
               </div>
             )}
@@ -110,21 +135,22 @@ export const Sidebar = ({ isCollapsed, setIsCollapsed, openProviderModal }) => {
                   key={item.name}
                   to={item.to}
                   end={item.to === '/'}
-                  title={isCollapsed ? item.name : undefined}
+                  onClick={() => isMobile && closeMobileMenu?.()}
+                  title={isCollapsed && !isMobile ? item.name : undefined}
                   className={({ isActive }) =>
                     `flex items-center justify-between px-2.5 py-1.5 rounded text-xs font-medium transition ${
                       isActive
                         ? 'bg-[#4F8CFF]/15 text-[#4F8CFF] border-l-2 border-[#4F8CFF] font-semibold'
-                        : 'text-[#94A3B8] hover:text-[#F1F5F9] hover:bg-[#152236]/60 border-l-2 border-transparent'
-                    } ${isCollapsed ? 'justify-center px-0' : ''}`
+                        : 'text-term-muted hover:text-term-text hover:bg-term-elevated border-l-2 border-transparent'
+                    } ${isCollapsed && !isMobile ? 'justify-center px-0' : ''}`
                   }
                 >
                   <div className="flex items-center space-x-2.5 truncate">
                     <Icon className="w-4 h-4 shrink-0" />
-                    {!isCollapsed && <span className="truncate">{item.name}</span>}
+                    {(!isCollapsed || isMobile) && <span className="truncate">{item.name}</span>}
                   </div>
-                  {!isCollapsed && item.badge && (
-                    <span className="text-[9px] px-1 py-0.2 rounded bg-[#111C2C] border border-[#223148] text-[#94A3B8] font-mono">
+                  {(!isCollapsed || isMobile) && item.badge && (
+                    <span className="text-[9px] px-1 py-0.2 rounded bg-term-card border border-term-border text-term-muted font-mono">
                       {item.badge}
                     </span>
                   )}
@@ -136,30 +162,58 @@ export const Sidebar = ({ isCollapsed, setIsCollapsed, openProviderModal }) => {
       </div>
 
       {/* Bottom Status / Settings */}
-      <div className="p-2.5 border-t border-[#223148] space-y-2 bg-[#080D17]/60">
+      <div className="p-2.5 border-t border-term-border space-y-2 bg-term-bg/60">
+        {/* Feed Provider Settings / VERIFIED (Temporarily commented out for future use) */}
+        {/*
         <button
-          onClick={openProviderModal}
-          className={`w-full flex items-center text-xs text-[#94A3B8] hover:text-white px-2 py-1.5 rounded hover:bg-[#152236] transition ${
-            isCollapsed ? 'justify-center' : 'justify-between'
+          onClick={() => {
+            if (isMobile) closeMobileMenu?.();
+            openProviderModal?.();
+          }}
+          className={`w-full flex items-center text-xs text-term-muted hover:text-term-text px-2 py-1.5 rounded hover:bg-term-elevated transition ${
+            isCollapsed && !isMobile ? 'justify-center' : 'justify-between'
           }`}
           title="Exchange Feed Architecture"
         >
           <div className="flex items-center space-x-2">
             <Settings className="w-3.5 h-3.5 text-[#4F8CFF]" />
-            {!isCollapsed && <span>Feed Provider Settings</span>}
+            {(!isCollapsed || isMobile) && <span>Feed Provider Settings</span>}
           </div>
-          {!isCollapsed && (
+          {(!isCollapsed || isMobile) && (
             <span className="text-[9px] text-[#00C087] font-mono font-bold bg-[#00C087]/10 px-1 py-0.2 rounded">
               VERIFIED
             </span>
           )}
         </button>
+        */}
 
-        {!isCollapsed && (
-          <div className="px-2 py-1 text-[10px] text-[#94A3B8] space-y-0.5 border-t border-[#223148]/60 pt-1.5">
+        {/* Stock Universe Management Trigger */}
+        <button
+          onClick={() => {
+            if (isMobile) closeMobileMenu?.();
+            openUniverseModal?.();
+          }}
+          className={`w-full flex items-center text-xs text-term-muted hover:text-term-text px-2 py-1.5 rounded hover:bg-term-elevated transition ${
+            isCollapsed && !isMobile ? 'justify-center' : 'justify-between'
+          }`}
+          title="Stock Universe & AMFI Matrix"
+        >
+          <div className="flex items-center space-x-2">
+            <Layers className="w-3.5 h-3.5 text-[#4F8CFF]" />
+            {(!isCollapsed || isMobile) && <span>Stock Universe</span>}
+          </div>
+          {(!isCollapsed || isMobile) && (
+            <span className="text-[10px] text-[#4F8CFF] font-mono font-bold bg-[#4F8CFF]/10 px-1.5 py-0.5 rounded">
+              {totalUniverseCount || 166}
+            </span>
+          )}
+        </button>
+
+        {(!isCollapsed || isMobile) && (
+          <div className="px-2 py-1 text-[10px] text-term-muted space-y-0.5 border-t border-term-border/60 pt-1.5">
             <div className="flex items-center justify-between">
               <span>Coverage:</span>
-              <span className="font-mono text-[#F1F5F9] font-medium">27 F&O Stocks</span>
+              <span className="font-mono text-term-text font-medium">{totalUniverseCount || 166} F&O Stocks</span>
             </div>
             <div className="flex items-center justify-between">
               <span>Engine:</span>

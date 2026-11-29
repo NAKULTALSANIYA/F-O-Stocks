@@ -27,7 +27,7 @@ export const AlertsPage = () => {
       setLoading(true);
       const [alRes, stRes] = await Promise.all([
         getAlerts(),
-        getStocks({ limit: 100 }),
+        getStocks({ limit: 500 }),
       ]);
       setAlerts(alRes.data.data || []);
       setStocks(stRes.data.data || []);

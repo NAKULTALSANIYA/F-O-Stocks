@@ -5,7 +5,6 @@ import {
   Calendar,
   Newspaper,
   Bell,
-  Bookmark,
   Layers,
   ShieldCheck,
   CheckCircle2,
@@ -22,7 +21,7 @@ import {
   AreaChart,
   Area,
 } from 'recharts';
-import { getStockBySymbol, getOptionChain, createWatchlist, createAlert, getWatchlists } from '../services/api';
+import { getStockBySymbol, getOptionChain, createAlert } from '../services/api';
 import { useSocket } from '../context/SocketContext';
 import { LoadingSpinner, EmptyState } from '../components/Common/LoadingSpinner';
 import { PriceChange } from '../components/Common/PriceChange';
@@ -38,11 +37,10 @@ export const StockDetailPage = () => {
   const [error, setError] = useState(null);
   const [activeTab, setActiveTab] = useState('overview');
 
-  // Modal states for Alert & Watchlist
+  // Modal states for Alert
   const [alertModalOpen, setAlertModalOpen] = useState(false);
   const [alertType, setAlertType] = useState('RESULTS_DATE');
   const [alertSuccess, setAlertSuccess] = useState('');
-  const [watchlistSuccess, setWatchlistSuccess] = useState('');
 
   const { latestTicks } = useSocket();
 
@@ -132,22 +130,6 @@ export const StockDetailPage = () => {
     }
   };
 
-  const handleAddToWatchlist = async () => {
-    try {
-      const res = await getWatchlists();
-      const lists = res.data.data;
-      if (lists && lists.length > 0) {
-        const targetList = lists[0];
-        const symbols = Array.from(new Set([...(targetList.symbols || []), stock.symbol]));
-        await createWatchlist({ name: targetList.name, symbols });
-        setWatchlistSuccess(`Added ${stock.symbol} to ${targetList.name}!`);
-        setTimeout(() => setWatchlistSuccess(''), 2500);
-      }
-    } catch (err) {
-      console.error(err);
-    }
-  };
-
   const tabs = [
     { id: 'overview', label: 'Overview' },
     { id: 'chain', label: 'Option Chain' },
@@ -207,14 +189,6 @@ export const StockDetailPage = () => {
 
             <div className="flex items-center space-x-2">
               <button
-                onClick={handleAddToWatchlist}
-                className="flex items-center space-x-1.5 px-3 py-1.5 rounded-md bg-[#080D17] hover:bg-[#152236] border border-[#223148] text-xs text-white transition font-medium"
-              >
-                <Bookmark className="w-3.5 h-3.5 text-[#4F8CFF]" />
-                <span>Watchlist</span>
-              </button>
-
-              <button
                 onClick={() => setAlertModalOpen(true)}
                 className="flex items-center space-x-1.5 px-3 py-1.5 rounded-md bg-[#4F8CFF] hover:bg-[#3B7BF6] text-white text-xs font-bold uppercase tracking-wider transition shadow-md shadow-[#4F8CFF]/20"
               >
@@ -224,12 +198,6 @@ export const StockDetailPage = () => {
             </div>
           </div>
         </div>
-
-        {watchlistSuccess && (
-          <div className="mt-3 p-2 rounded bg-[#00C087]/15 border border-[#00C087]/30 text-[#00C087] text-xs font-semibold">
-            {watchlistSuccess}
-          </div>
-        )}
 
         {/* Quick Stats Ribbon */}
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3 mt-4 pt-3.5 border-t border-[#223148] text-xs text-[#94A3B8] font-mono">

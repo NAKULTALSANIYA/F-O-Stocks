@@ -8,26 +8,24 @@ const api = axios.create({
   },
 });
 
-// Interceptor to attach JWT token if present
-api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('nse_fno_token');
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
-  return config;
-}, (error) => Promise.reject(error));
-
 // Dashboard & System
 export const getDashboardSummary = () => api.get('/dashboard/summary');
 export const getSystemStatus = () => api.get('/dashboard/status');
+export const getUniverseStatus = () => api.get('/stocks/universe/status');
+export const getMarketIndices = () => api.get('/market/indices');
+export const getMarketQuotes = () => api.get('/market/quotes');
 
 // Stocks
 export const getStocks = (params = {}) => api.get('/stocks', { params });
 export const getStockBySymbol = (symbol) => api.get(`/stocks/${symbol}`);
 export const getStocksByCategory = (category) => api.get(`/stocks/category/${category}`);
 export const searchStocks = (q) => api.get('/stocks/search', { params: { q } });
+export const addStock = (stockData) => api.post('/stocks', stockData);
+export const verifyUniverse = () => api.post('/stocks/universe/verify');
 
 // Options
+export const getStraddleScanner = (params = {}) => api.get('/options/scanner/straddles', { params });
+export const getExpiryStatus = () => api.get('/options/expiry/status');
 export const getOptionChain = (symbol, expiry) => api.get(`/options/${symbol}/chain`, { params: { expiry } });
 export const getExpiries = (symbol) => api.get(`/options/${symbol}/expiries`);
 export const getOptionSummary = (symbol) => api.get(`/options/${symbol}`);
@@ -36,6 +34,11 @@ export const getOptionSummary = (symbol) => api.get(`/options/${symbol}`);
 export const getEvents = (params = {}) => api.get('/events', { params });
 export const getUpcomingEvents = (limit = 20) => api.get('/events/upcoming', { params: { limit } });
 export const getEventsBySymbol = (symbol) => api.get(`/events/${symbol}`);
+export const createEvent = (data) => api.post('/events', data);
+export const updateEvent = (id, data) => api.put(`/events/${id}`, data);
+export const deleteEvent = (id) => api.delete(`/events/${id}`);
+export const triggerEventSync = () => api.post('/events/sync');
+export const getEventAuditReport = () => api.get('/events/audit');
 
 // News
 export const getNews = (params = {}) => api.get('/news', { params });
@@ -45,12 +48,7 @@ export const getNewsBySymbol = (symbol) => api.get(`/news/${symbol}`);
 // Announcements
 export const getAnnouncements = (params = {}) => api.get('/announcements', { params });
 export const getAnnouncementsBySymbol = (symbol) => api.get(`/announcements/${symbol}`);
-
-// Watchlists
-export const getWatchlists = () => api.get('/watchlists');
-export const createWatchlist = (data) => api.post('/watchlists', data);
-export const updateWatchlist = (id, data) => api.put(`/watchlists/${id}`, data);
-export const deleteWatchlist = (id) => api.delete(`/watchlists/${id}`);
+export const createAnnouncement = (data) => api.post('/announcements', data);
 
 // Alerts
 export const getAlerts = () => api.get('/alerts');
@@ -60,10 +58,5 @@ export const deleteAlert = (id) => api.delete(`/alerts/${id}`);
 // Notifications
 export const getNotifications = () => api.get('/notifications');
 export const markNotificationRead = (id) => api.put(`/notifications/${id}/read`);
-
-// Auth
-export const login = (credentials) => api.post('/auth/login', credentials);
-export const register = (userData) => api.post('/auth/register', userData);
-export const getMe = () => api.get('/auth/me');
 
 export default api;

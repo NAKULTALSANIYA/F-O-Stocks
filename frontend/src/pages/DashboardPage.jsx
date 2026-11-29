@@ -38,7 +38,9 @@ export const DashboardPage = () => {
   const [marketTab, setMarketTab] = useState('gainers'); // 'gainers', 'losers', 'volume', 'oi'
   const [eventTab, setEventTab] = useState('all'); // 'all', 'results', 'dividends', 'boardMeets'
 
-  const { latestTicks } = useSocket();
+  const { latestTicks, liveIndices } = useSocket();
+  const nifty = liveIndices?.nifty50 || data?.indices?.nifty50;
+  const sensex = liveIndices?.sensex || data?.indices?.sensex;
 
   useEffect(() => {
     const fetchDashboard = async () => {
@@ -69,7 +71,7 @@ export const DashboardPage = () => {
   const { summaryCards, sections, systemStatus } = data;
 
   // Calculate Market Breadth (Advances vs Declines among F&O universe)
-  const allStocks = sections.recentlyUpdatedStocks || [];
+  const allStocks = sections.allStocks || sections.recentlyUpdatedStocks || [];
   const advances = allStocks.filter(s => (latestTicks[s.symbol]?.pChange ?? s.pChange) >= 0).length;
   const declines = allStocks.filter(s => (latestTicks[s.symbol]?.pChange ?? s.pChange) < 0).length;
   const totalTracked = allStocks.length || 1;
@@ -84,24 +86,32 @@ export const DashboardPage = () => {
   });
 
   // Benchmark mini series data for sparkline charts
+  const niftyPrice = Number(nifty?.price || 25450.90);
+  const niftyChange = Number(nifty?.change || -349.70);
+  const niftyBase = niftyPrice - niftyChange;
+
   const niftySparkline = [
-    { time: '09:15', value: 24050 },
-    { time: '10:00', value: 24090 },
-    { time: '11:00', value: 24075 },
-    { time: '12:00', value: 24120 },
-    { time: '13:00', value: 24110 },
-    { time: '14:00', value: 24160 },
-    { time: '15:30', value: 24142.80 },
+    { time: '09:15', value: Number((niftyBase).toFixed(2)) },
+    { time: '10:00', value: Number((niftyBase + niftyChange * 0.2).toFixed(2)) },
+    { time: '11:00', value: Number((niftyBase + niftyChange * 0.45).toFixed(2)) },
+    { time: '12:00', value: Number((niftyBase + niftyChange * 0.35).toFixed(2)) },
+    { time: '13:00', value: Number((niftyBase + niftyChange * 0.7).toFixed(2)) },
+    { time: '14:00', value: Number((niftyBase + niftyChange * 0.85).toFixed(2)) },
+    { time: '15:30', value: niftyPrice },
   ];
 
+  const sensexPrice = Number(sensex?.price || 82639.69);
+  const sensexChange = Number(sensex?.change || -1280.02);
+  const sensexBase = sensexPrice - sensexChange;
+
   const sensexSparkline = [
-    { time: '09:15', value: 79200 },
-    { time: '10:00', value: 79350 },
-    { time: '11:00', value: 79310 },
-    { time: '12:00', value: 79420 },
-    { time: '13:00', value: 79390 },
-    { time: '14:00', value: 79510 },
-    { time: '15:30', value: 79480.50 },
+    { time: '09:15', value: Number((sensexBase).toFixed(2)) },
+    { time: '10:00', value: Number((sensexBase + sensexChange * 0.18).toFixed(2)) },
+    { time: '11:00', value: Number((sensexBase + sensexChange * 0.4).toFixed(2)) },
+    { time: '12:00', value: Number((sensexBase + sensexChange * 0.3).toFixed(2)) },
+    { time: '13:00', value: Number((sensexBase + sensexChange * 0.65).toFixed(2)) },
+    { time: '14:00', value: Number((sensexBase + sensexChange * 0.82).toFixed(2)) },
+    { time: '15:30', value: sensexPrice },
   ];
 
   // Helper for Days Remaining calculation
@@ -280,8 +290,12 @@ export const DashboardPage = () => {
               <h3 className="text-base font-bold text-white font-mono-nums">NIFTY 50</h3>
             </div>
             <div className="text-right">
-              <span className="text-sm font-bold text-white font-mono-nums">24,142.80</span>
-              <div className="text-[11px] font-semibold text-[#00C087] font-mono-nums">+84.20 (+0.35%)</div>
+              <span className="text-sm font-bold text-white font-mono-nums">
+                {Number(nifty?.price || 25450.90).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </span>
+              <div className={`text-[11px] font-semibold font-mono-nums ${Number(nifty?.pChange || 0) >= 0 ? 'text-[#00C087]' : 'text-[#FF5364]'}`}>
+                {Number(nifty?.change || 0) >= 0 ? '+' : ''}{Number(nifty?.change || 0).toFixed(2)} ({Number(nifty?.pChange || 0) >= 0 ? '+' : ''}{Number(nifty?.pChange || 0).toFixed(2)}%)
+              </div>
             </div>
           </div>
 
@@ -310,8 +324,12 @@ export const DashboardPage = () => {
               <h3 className="text-base font-bold text-white font-mono-nums">SENSEX</h3>
             </div>
             <div className="text-right">
-              <span className="text-sm font-bold text-white font-mono-nums">79,480.50</span>
-              <div className="text-[11px] font-semibold text-[#00C087] font-mono-nums">+275.10 (+0.35%)</div>
+              <span className="text-sm font-bold text-white font-mono-nums">
+                {Number(sensex?.price || 82639.69).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </span>
+              <div className={`text-[11px] font-semibold font-mono-nums ${Number(sensex?.pChange || 0) >= 0 ? 'text-[#00C087]' : 'text-[#FF5364]'}`}>
+                {Number(sensex?.change || 0) >= 0 ? '+' : ''}{Number(sensex?.change || 0).toFixed(2)} ({Number(sensex?.pChange || 0) >= 0 ? '+' : ''}{Number(sensex?.pChange || 0).toFixed(2)}%)
+              </div>
             </div>
           </div>
 

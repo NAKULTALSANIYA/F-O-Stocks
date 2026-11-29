@@ -1,18 +1,31 @@
 const dataService = require('../services/dataService');
 const { sendSuccess, sendError, paginate } = require('../utils/responseFormatter');
 
+// Normalizes and robustly matches market cap categories (e.g. 'large-cap', 'Large Cap', 'large')
+const matchCategory = (stockCategory, targetCategory) => {
+  if (!targetCategory || targetCategory.toLowerCase() === 'all') return true;
+  const target = targetCategory.toLowerCase().replace(/[\s\-_]+/g, '');
+  const stock = (stockCategory || '').toLowerCase().replace(/[\s\-_]+/g, '');
+
+  if (target.includes('large') && stock.includes('large')) return true;
+  if (target.includes('mid') && stock.includes('mid')) return true;
+  if (target.includes('small') && stock.includes('small')) return true;
+
+  return stock === target;
+};
+
 // @desc    Get all eligible NSE F&O stocks with optional filtering
 // @route   GET /api/stocks
 const getAllStocks = async (req, res) => {
   try {
-    const { category, search, minPrice, maxPrice, minChange, maxChange, liquidity, sort = 'marketCap', order = 'desc', page = 1, limit = 50 } = req.query;
+    const { category, search, minPrice, maxPrice, minChange, maxChange, liquidity, sort = 'marketCap', order = 'desc', page = 1, limit = 500 } = req.query;
 
-    let stocks = await dataService.getStocks();
+    const allStocks = await dataService.getStocks();
+    let stocks = allStocks;
 
     // Filters
-    if (category) {
-      const catLower = category.toLowerCase();
-      stocks = stocks.filter(s => s.marketCapCategory.toLowerCase().replace(/\s+/g, '') === catLower.replace(/\s+/g, ''));
+    if (category && category.toLowerCase() !== 'all') {
+      stocks = stocks.filter(s => matchCategory(s.marketCapCategory, category));
     }
 
     if (search) {
@@ -53,10 +66,10 @@ const getAllStocks = async (req, res) => {
       pagination: paginated.pagination,
       totalStocks: stocks.length,
       categoryCounts: {
-        all: stocks.length,
-        largeCap: stocks.filter(s => s.marketCapCategory === 'Large Cap').length,
-        midCap: stocks.filter(s => s.marketCapCategory === 'Mid Cap').length,
-        smallCap: stocks.filter(s => s.marketCapCategory === 'Small Cap').length,
+        all: allStocks.length,
+        largeCap: allStocks.filter(s => s.marketCapCategory === 'Large Cap').length,
+        midCap: allStocks.filter(s => s.marketCapCategory === 'Mid Cap').length,
+        smallCap: allStocks.filter(s => s.marketCapCategory === 'Small Cap').length,
       },
     });
   } catch (err) {
@@ -99,9 +112,10 @@ const getStocksByCategory = async (req, res) => {
   try {
     const { category } = req.params;
     let categoryName = 'Large Cap';
-    const c = category.toLowerCase();
+    const c = (category || '').toLowerCase().replace(/[\s\-_]+/g, '');
     if (c.includes('mid')) categoryName = 'Mid Cap';
     else if (c.includes('small')) categoryName = 'Small Cap';
+    else if (c.includes('large')) categoryName = 'Large Cap';
 
     const stocks = await dataService.getStocks({ marketCapCategory: categoryName });
     return sendSuccess(res, stocks, `${categoryName} stocks retrieved`, 200, { count: stocks.length });
@@ -110,7 +124,7 @@ const getStocksByCategory = async (req, res) => {
   }
 };
 
-// @desc    Quick search across F&O symbols & company names
+// @desc    Quick search across F&O symbols, company names & ISINs
 // @route   GET /api/stocks/search
 const searchStocks = async (req, res) => {
   try {
@@ -121,11 +135,12 @@ const searchStocks = async (req, res) => {
     const queryUpper = q.toUpperCase();
     const stocks = await dataService.getStocks();
     const matches = stocks
-      .filter(s => s.symbol.includes(queryUpper) || s.companyName.toUpperCase().includes(queryUpper))
+      .filter(s => s.symbol.includes(queryUpper) || s.companyName.toUpperCase().includes(queryUpper) || (s.isin && s.isin.includes(queryUpper)))
       .slice(0, 10)
       .map(s => ({
         symbol: s.symbol,
         companyName: s.companyName,
+        isin: s.isin,
         currentPrice: s.currentPrice,
         pChange: s.pChange,
         marketCapCategory: s.marketCapCategory,
@@ -138,9 +153,67 @@ const searchStocks = async (req, res) => {
   }
 };
 
+// @desc    Add or register a new stock into the F&O universe
+// @route   POST /api/stocks
+const addStock = async (req, res) => {
+  try {
+    const { symbol, companyName, currentPrice } = req.body;
+    if (!symbol || !companyName || currentPrice === undefined) {
+      return sendError(res, 'Symbol, company name, and current price are required', 400);
+    }
+
+    const createdStock = await dataService.addStock(req.body);
+    return sendSuccess(res, createdStock, `Stock ${createdStock.symbol} added and verified successfully`, 201);
+  } catch (err) {
+    return sendError(res, err.message, 500);
+  }
+};
+
+// @desc    Trigger full daily cross-check and authoritative verification
+// @route   POST /api/stocks/universe/verify
+const verifyUniverse = async (req, res) => {
+  try {
+    const verificationService = require('../services/verificationService');
+    const io = req.io;
+    const report = await verificationService.runFullVerificationAndSync(dataService, io);
+    return sendSuccess(res, report, 'Daily cross-check & verification completed successfully');
+  } catch (err) {
+    return sendError(res, err.message, 500);
+  }
+};
+
+// @desc    Get Stock Universe metadata, AMFI tiers, provider status, and sync health
+// @route   GET /api/stocks/universe/status
+const getUniverseStatus = async (req, res) => {
+  try {
+    const verificationService = require('../services/verificationService');
+    const liveMarketService = require('../services/liveMarketService');
+    const stocks = await dataService.getStocks();
+    const status = liveMarketService.getUniverseSyncStatus();
+    const auditReport = verificationService.getVerificationReport();
+
+    return sendSuccess(res, {
+      ...status,
+      ...auditReport,
+      totalCount: stocks.length,
+      categoryBreakdown: {
+        all: stocks.length,
+        largeCap: stocks.filter(s => s.marketCapCategory === 'Large Cap').length,
+        midCap: stocks.filter(s => s.marketCapCategory === 'Mid Cap').length,
+        smallCap: stocks.filter(s => s.marketCapCategory === 'Small Cap').length,
+      },
+    }, 'Stock Universe status retrieved successfully');
+  } catch (err) {
+    return sendError(res, err.message, 500);
+  }
+};
+
 module.exports = {
   getAllStocks,
   getStockBySymbol,
   getStocksByCategory,
   searchStocks,
+  getUniverseStatus,
+  addStock,
+  verifyUniverse,
 };

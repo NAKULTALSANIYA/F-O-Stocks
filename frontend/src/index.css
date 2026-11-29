@@ -1,5 +1,20 @@
 @import "tailwindcss";
 
+@theme {
+  --color-term-bg: var(--bg-primary);
+  --color-term-subbg: var(--bg-secondary);
+  --color-term-sidebar: var(--bg-sidebar);
+  --color-term-card: var(--bg-card);
+  --color-term-elevated: var(--bg-card-elevated);
+  --color-term-border: var(--border-color);
+  --color-term-text: var(--text-primary);
+  --color-term-muted: var(--text-secondary);
+  --color-term-bullish: var(--bullish);
+  --color-term-bearish: var(--bearish);
+  --color-term-accent: var(--accent);
+  --color-term-warning: var(--warning);
+}
+
 :root {
   --bg-primary: #080D17;
   --bg-secondary: #0D1523;
@@ -24,26 +39,26 @@
 }
 
 [data-theme='light'] {
-  --bg-primary: #F8FAFC;
-  --bg-secondary: #F1F5F9;
+  --bg-primary: #F4F6F9;
+  --bg-secondary: #E8EDF5;
   --bg-sidebar: #FFFFFF;
   --bg-card: #FFFFFF;
   --bg-card-elevated: #F8FAFC;
-  --border-color: #E2E8F0;
+  --border-color: #D3DDEB;
   --text-primary: #0F172A;
-  --text-secondary: #64748B;
-  --bullish: #00A870;
-  --bullish-bg: rgba(0, 168, 112, 0.1);
-  --bullish-border: rgba(0, 168, 112, 0.3);
-  --bearish: #E11D48;
-  --bearish-bg: rgba(225, 29, 72, 0.1);
-  --bearish-border: rgba(225, 29, 72, 0.3);
-  --accent: #2563EB;
-  --accent-bg: rgba(37, 99, 235, 0.1);
-  --accent-border: rgba(37, 99, 235, 0.3);
-  --warning: #D97706;
-  --warning-bg: rgba(217, 119, 6, 0.1);
-  --warning-border: rgba(217, 119, 6, 0.3);
+  --text-secondary: #475569;
+  --bullish: #00875A;
+  --bullish-bg: rgba(0, 135, 90, 0.1);
+  --bullish-border: rgba(0, 135, 90, 0.3);
+  --bearish: #DE350B;
+  --bearish-bg: rgba(222, 53, 11, 0.1);
+  --bearish-border: rgba(222, 53, 11, 0.3);
+  --accent: #0052CC;
+  --accent-bg: rgba(0, 82, 204, 0.1);
+  --accent-border: rgba(0, 82, 204, 0.3);
+  --warning: #B76E00;
+  --warning-bg: rgba(183, 110, 0, 0.1);
+  --warning-border: rgba(183, 110, 0, 0.3);
 }
 
 @layer base {
@@ -52,7 +67,7 @@
     color: var(--text-primary);
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
     overflow-x: hidden;
-    transition: background-color 0.2s ease, color 0.2s ease;
+    transition: background-color 0.15s ease, color 0.15s ease;
   }
 }
 
@@ -72,7 +87,7 @@
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #334766;
+  background: #475569;
 }
 
 /* Financial terminal tabular numerals */
@@ -131,4 +146,86 @@
 
 .oi-bar-put {
   background: linear-gradient(to right, rgba(0, 192, 135, 0.18), transparent);
+}
+
+/* =========================================================================
+   BULLETPROOF LIGHT THEME ADAPTATION ENGINE
+   Automatically adapts all hardcoded terminal color classes when light mode is active.
+   ========================================================================= */
+
+[data-theme='light'] .bg-\[\#080D17\],
+[data-theme='light'] .bg-\[\#080D17\]\/60,
+[data-theme='light'] .bg-\[\#080D17\]\/80,
+[data-theme='light'] .bg-\[\#080D17\]\/90 {
+  background-color: var(--bg-primary) !important;
+}
+
+[data-theme='light'] .bg-\[\#0A111E\] {
+  background-color: var(--bg-sidebar) !important;
+}
+
+[data-theme='light'] .bg-\[\#0D1523\] {
+  background-color: var(--bg-secondary) !important;
+}
+
+[data-theme='light'] .bg-\[\#111C2C\],
+[data-theme='light'] .bg-\[\#111C2C\]\/60,
+[data-theme='light'] .bg-\[\#111C2C\]\/95 {
+  background-color: var(--bg-card) !important;
+}
+
+[data-theme='light'] .bg-\[\#152236\],
+[data-theme='light'] .bg-\[\#152236\]\/50,
+[data-theme='light'] .bg-\[\#152236\]\/80 {
+  background-color: var(--bg-card-elevated) !important;
+}
+
+[data-theme='light'] .border-\[\#223148\],
+[data-theme='light'] .border-\[\#223148\]\/60,
+[data-theme='light'] .border-\[\#223148\]\/40 {
+  border-color: var(--border-color) !important;
+}
+
+[data-theme='light'] .divide-\[\#223148\],
+[data-theme='light'] .divide-\[\#223148\]\/60 > :not([hidden]) ~ :not([hidden]),
+[data-theme='light'] .divide-\[\#223148\] > :not([hidden]) ~ :not([hidden]) {
+  border-color: var(--border-color) !important;
+}
+
+[data-theme='light'] .text-\[\#F1F5F9\],
+[data-theme='light'] header.text-\[\#F1F5F9\],
+[data-theme='light'] h1.text-white,
+[data-theme='light'] h2.text-white,
+[data-theme='light'] h3.text-white,
+[data-theme='light'] h4.text-white,
+[data-theme='light'] span.text-white,
+[data-theme='light'] div.text-white,
+[data-theme='light'] p.text-white,
+[data-theme='light'] select.text-white,
+[data-theme='light'] input.text-white,
+[data-theme='light'] td.text-white,
+[data-theme='light'] th.text-white {
+  color: var(--text-primary) !important;
+}
+
+[data-theme='light'] .text-\[\#94A3B8\] {
+  color: var(--text-secondary) !important;
+}
+
+[data-theme='light'] .hover\:bg-\[\#152236\]:hover,
+[data-theme='light'] .hover\:bg-\[\#152236\]\/50:hover,
+[data-theme='light'] .hover\:bg-\[\#152236\]\/80:hover {
+  background-color: #E8EDF5 !important;
+}
+
+[data-theme='light'] .hover\:bg-\[\#111C2C\]:hover {
+  background-color: #F1F5F9 !important;
+}
+
+[data-theme='light'] .hover\:text-white:hover {
+  color: #0F172A !important;
+}
+
+[data-theme='light'] input::placeholder {
+  color: #94A3B8 !important;
 }

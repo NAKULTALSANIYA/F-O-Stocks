@@ -31,7 +31,7 @@ const DataSyncLogSchema = new mongoose.Schema({
   syncErrors: [String],
   executedBy: {
     type: String,
-    enum: ['CRON_SCHEDULER', 'MANUAL_TRIGGER', 'SYSTEM_BOOT'],
+    enum: ['CRON_SCHEDULER', 'MANUAL_TRIGGER', 'SYSTEM_BOOT', 'EXPIRY_SERVICE'],
     default: 'CRON_SCHEDULER',
   },
 }, {

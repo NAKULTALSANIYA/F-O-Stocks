@@ -29,6 +29,8 @@ const AnnouncementSchema = new mongoose.Schema({
       'Management Change',
       'Dividend Declaration',
       'General Announcement',
+      'Corporate Action',
+      'Major Agreement',
     ],
     default: 'General Announcement',
     index: true,
@@ -51,6 +53,18 @@ const AnnouncementSchema = new mongoose.Schema({
   sourceUrl: {
     type: String,
     default: 'https://www.nseindia.com/companies-listing/corporate-filings-announcements',
+  },
+  verificationHash: {
+    type: String,
+    index: true,
+  },
+  verifiedAt: {
+    type: Date,
+    default: Date.now,
+  },
+  authenticityScore: {
+    type: Number,
+    default: 100,
   },
 }, {
   timestamps: true,

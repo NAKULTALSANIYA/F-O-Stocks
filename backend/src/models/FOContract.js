@@ -72,6 +72,10 @@ const FOContractSchema = new mongoose.Schema({
     type: Boolean,
     default: false,
   },
+  expiresAt: {
+    type: Date,
+    required: true,
+  },
   lastUpdated: {
     type: Date,
     default: Date.now,
@@ -81,5 +85,7 @@ const FOContractSchema = new mongoose.Schema({
 });
 
 FOContractSchema.index({ symbol: 1, expiryDate: 1, strikePrice: 1, optionType: 1 }, { unique: true });
+// Native MongoDB TTL index: Automatically purges option contracts after expiry date/time passes
+FOContractSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
 module.exports = mongoose.models.FOContract || mongoose.model('FOContract', FOContractSchema);

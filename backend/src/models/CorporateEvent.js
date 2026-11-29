@@ -68,11 +68,45 @@ const CorporateEventSchema = new mongoose.Schema({
     type: String,
     default: 'https://www.nseindia.com/companies-listing/corporate-filings-announcements',
   },
+  importance: {
+    type: String,
+    enum: ['Critical', 'High', 'Medium', 'Low'],
+    default: 'High',
+    index: true,
+  },
+  filingReference: {
+    type: String,
+  },
+  expectedMovementPct: {
+    type: Number,
+  },
+  tradingImpact: {
+    type: String,
+    enum: [
+      'High Volatility / Straddle Candidate',
+      'Dividend Strike Adjustment',
+      'Moderate Volatility',
+      'Neutral',
+    ],
+    default: 'Moderate Volatility',
+  },
   verificationStatus: {
     type: String,
     enum: ['Confirmed', 'Tentative / Expected', 'Postponed', 'Cancelled'],
     default: 'Confirmed',
     index: true,
+  },
+  verificationHash: {
+    type: String,
+    index: true,
+  },
+  verifiedAt: {
+    type: Date,
+    default: Date.now,
+  },
+  authenticityScore: {
+    type: Number,
+    default: 100,
   },
   history: [StatusHistorySchema],
   lastFetched: {

@@ -24,7 +24,7 @@ export const StockScreenerPage = () => {
     const fetchStocks = async () => {
       try {
         setLoading(true);
-        const res = await getStocks({ limit: 100 });
+        const res = await getStocks({ limit: 500 });
         setStocks(res.data.data || []);
       } catch (err) {
         console.error(err);
@@ -92,7 +92,7 @@ export const StockScreenerPage = () => {
               onChange={(e) => setSelectedOption(e.target.value)}
               className="w-full bg-[#080D17] border border-[#223148] rounded-md p-2 text-white text-xs focus:outline-none focus:border-[#4F8CFF]"
             >
-              <option value="BOTH">Active CE & PE (Both)</option>
+              <option value="BOTH">Active CE & PE (Straddle Tradable)</option>
               <option value="CE">Call Options Active</option>
               <option value="PE">Put Options Active</option>
             </select>

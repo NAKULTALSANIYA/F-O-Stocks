@@ -45,24 +45,16 @@ class CronScheduler {
     });
     this.jobs.push(quoteSyncJob);
 
-    // 2. Corporate Announcements & Results Calendar Sync (Every 30 minutes)
-    const eventsSyncJob = cron.schedule(process.env.CRON_SYNC_EVENTS || '*/30 * * * *', async () => {
-      const startTime = new Date();
-      try {
-        const events = await dataService.getCorporateEvents();
-        const duration = Date.now() - startTime.getTime();
+    // 2. Automated Corporate Announcements & Results Calendar Sync (Every 15 minutes & on boot)
+    const filingService = require('../services/automatedFilingIngestionService');
+    filingService.ingestAndSynchronize(this.io).catch(err => {
+      console.error('[CronScheduler] Initial automated corporate filing sync error:', err.message);
+    });
 
-        await dataService.logSync({
-          jobName: 'CORPORATE_EVENTS_SYNC',
-          provider: 'NSE_CORPORATE_FILINGS',
-          startTime,
-          completionTime: new Date(),
-          durationMs: duration,
-          recordsFetched: events.length,
-          recordsUpdated: events.length,
-          status: 'SUCCESS',
-          executedBy: 'CRON_SCHEDULER',
-        });
+    const eventsSyncJob = cron.schedule(process.env.CRON_SYNC_EVENTS || '*/15 * * * *', async () => {
+      try {
+        console.log('[CronScheduler] Running automated corporate filings & SEBI disclosure ingestion...');
+        await filingService.ingestAndSynchronize(this.io);
       } catch (err) {
         console.error('[CronScheduler] Events sync error:', err.message);
       }
@@ -125,6 +117,42 @@ class CronScheduler {
       }
     });
     this.jobs.push(alertJob);
+
+    // 5. Daily Universe Cross-Check & Verification (Every day before market and periodic audit)
+    const verificationService = require('../services/verificationService');
+    const dailyAuditJob = cron.schedule(process.env.CRON_DAILY_AUDIT || '0 8 * * *', async () => {
+      try {
+        console.log('[CronScheduler] Running scheduled daily universe verification & cross-check...');
+        await verificationService.runFullVerificationAndSync(dataService, this.io);
+      } catch (err) {
+        console.error('[CronScheduler] Daily verification audit error:', err.message);
+      }
+    });
+    this.jobs.push(dailyAuditJob);
+
+    // 6. Option Expiry Auto-Rotation & MongoDB TTL Lifecycle Check (Hourly & On Boot)
+    const expiryService = require('../services/expiryService');
+    // Run immediate check on boot
+    expiryService.checkAndRotateExpiries().catch(err => {
+      console.error('[CronScheduler] Initial expiry rotation error:', err.message);
+    });
+
+    const expiryRotationJob = cron.schedule(process.env.CRON_EXPIRY_ROTATION || '0 * * * *', async () => {
+      try {
+        console.log('[CronScheduler] Running hourly option expiry rotation & TTL verification...');
+        const result = await expiryService.checkAndRotateExpiries();
+        if (result.rotationOccurred && this.io) {
+          this.io.emit('expiry:rotated', {
+            activeExpiries: result.activeExpiries,
+            purgedContracts: result.purgedContracts,
+            timestamp: new Date().toISOString(),
+          });
+        }
+      } catch (err) {
+        console.error('[CronScheduler] Expiry rotation error:', err.message);
+      }
+    });
+    this.jobs.push(expiryRotationJob);
 
     console.log(`[CronScheduler] ${this.jobs.length} background jobs registered and running.`);
   }

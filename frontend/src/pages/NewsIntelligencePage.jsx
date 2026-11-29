@@ -146,6 +146,8 @@ export const NewsIntelligencePage = () => {
 
       {loading ? (
         <LoadingSpinner text="Fetching financial intelligence wire..." />
+      ) : error ? (
+        <EmptyState title="Error Loading Dispatches" message={error} />
       ) : filteredNews.length === 0 ? (
         <EmptyState title="No Financial Articles Found" message="Try relaxing your impact or sentiment filter." />
       ) : (

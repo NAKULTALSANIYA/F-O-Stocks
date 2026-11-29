@@ -22,7 +22,7 @@ const sendError = (res, message = 'Internal Server Error', statusCode = 500, err
 
 const paginate = (array, page = 1, limit = 20) => {
   const pageNum = Math.max(1, parseInt(page, 10));
-  const limitNum = Math.max(1, Math.min(100, parseInt(limit, 10)));
+  const limitNum = Math.max(1, Math.min(500, parseInt(limit, 10) || 50));
   const startIndex = (pageNum - 1) * limitNum;
   const endIndex = startIndex + limitNum;
   const results = array.slice(startIndex, endIndex);

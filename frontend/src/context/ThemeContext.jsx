@@ -9,7 +9,13 @@ export const ThemeProvider = ({ children }) => {
 
   useEffect(() => {
     const root = document.documentElement;
+    const body = document.body;
+
     root.setAttribute('data-theme', theme);
+    if (body) {
+      body.setAttribute('data-theme', theme);
+    }
+
     if (theme === 'dark') {
       root.classList.add('dark');
       root.classList.remove('light');

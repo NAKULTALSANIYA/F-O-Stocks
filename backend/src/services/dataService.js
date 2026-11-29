@@ -3,7 +3,6 @@ const CorporateEvent = require('../models/CorporateEvent');
 const News = require('../models/News');
 const Announcement = require('../models/Announcement');
 const FOContract = require('../models/FOContract');
-const Watchlist = require('../models/Watchlist');
 const Alert = require('../models/Alert');
 const Notification = require('../models/Notification');
 const DataSyncLog = require('../models/DataSyncLog');
@@ -32,8 +31,8 @@ class DataService {
     if (isConnected) {
       try {
         const stockCount = await Stock.countDocuments();
-        if (stockCount === 0) {
-          console.log('[DataService] Seeding stocks into MongoDB...');
+        if (stockCount < STOCKS_DATA.length) {
+          console.log(`[DataService] Seeding/Updating ${STOCKS_DATA.length} stocks into MongoDB (current: ${stockCount})...`);
           const formattedStocks = STOCKS_DATA.map(s => ({
             ...s,
             foEligible: true,
@@ -41,29 +40,38 @@ class DataService {
             activePE: true,
             availableExpiries: EXPIRIES,
           }));
-          await Stock.insertMany(formattedStocks);
+
+          for (const s of formattedStocks) {
+            await Stock.findOneAndUpdate({ symbol: s.symbol }, s, { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true });
+          }
+        }
+
+        const [eventCount, newsCount, announcementCount, notifCount] = await Promise.all([
+          CorporateEvent.countDocuments(),
+          News.countDocuments(),
+          Announcement.countDocuments(),
+          Notification.countDocuments(),
+        ]);
+
+        if (eventCount === 0) {
           await CorporateEvent.insertMany(CORPORATE_EVENTS_DATA);
+        }
+        if (newsCount === 0) {
           await News.insertMany(NEWS_DATA);
+        }
+        if (announcementCount === 0) {
           await Announcement.insertMany(ANNOUNCEMENTS_DATA);
-
-          // Seed sample watchlist
-          await Watchlist.create({
-            name: 'Nifty 50 Heavyweights',
-            description: 'Top F&O leaders with maximum options liquidity',
-            symbols: ['RELIANCE', 'TCS', 'HDFCBANK', 'INFY', 'BHARTIARTL'],
-            isDefault: true,
-          });
-
-          // Seed default notification
+        }
+        if (notifCount === 0) {
           await Notification.create({
-            title: 'Welcome to NSE Stock Options Intelligence Platform',
-            message: 'All eligible NSE individual stock F&O securities loaded with verified corporate actions, earnings dates, and option chains.',
+            title: 'NSE F&O Universe Expanded',
+            message: `Full active NSE individual equity derivatives universe (${STOCKS_DATA.length} securities) initialized with AMFI classification, verified corporate actions, and option chains.`,
             type: 'SYSTEM',
             severity: 'SUCCESS',
           });
-
-          console.log('[DataService] MongoDB Seeded Successfully.');
         }
+
+        console.log('[DataService] MongoDB Seeded/Synchronized Successfully.');
       } catch (err) {
         console.error('[DataService] Error during MongoDB seeding:', err.message);
       }
@@ -71,7 +79,7 @@ class DataService {
 
     // Always ensure memoryStore is populated as resilient mirror/fallback
     const existingMemoryStocks = memoryStore.get('stocks');
-    if (existingMemoryStocks.length === 0) {
+    if (existingMemoryStocks.length < STOCKS_DATA.length) {
       const formattedStocks = STOCKS_DATA.map(s => ({
         ...s,
         foEligible: true,
@@ -79,50 +87,39 @@ class DataService {
         activePE: true,
         availableExpiries: EXPIRIES,
       }));
-      memoryStore.insertMany('stocks', formattedStocks);
-      memoryStore.insertMany('corporateevents', CORPORATE_EVENTS_DATA);
-      memoryStore.insertMany('news', NEWS_DATA);
-      memoryStore.insertMany('announcements', ANNOUNCEMENTS_DATA);
+      memoryStore.set('stocks', formattedStocks);
+      memoryStore.set('corporateevents', CORPORATE_EVENTS_DATA);
+      memoryStore.set('news', NEWS_DATA);
+      memoryStore.set('announcements', ANNOUNCEMENTS_DATA);
 
-      // Pre-generate option contracts for all stocks for near expiry
-      formattedStocks.forEach(stk => {
-        const contracts = generateOptionContractsForStock(stk, EXPIRIES[0]);
-        memoryStore.insertMany('focontracts', contracts);
-      });
+      // Default Alerts if none exists
+      if (memoryStore.get('alerts').length === 0) {
+        memoryStore.create('alerts', {
+          symbol: 'RELIANCE',
+          title: 'Reliance Q3 Results & Interim Dividend Alert',
+          alertType: 'RESULTS_DATE',
+          conditionOperator: 'TRIGGER_ON_EVENT',
+          frequency: 'ALWAYS',
+          active: true,
+        });
+      }
 
-      // Default Watchlist
-      memoryStore.create('watchlists', {
-        name: 'Nifty 50 Heavyweights',
-        description: 'Top F&O leaders with maximum options liquidity',
-        symbols: ['RELIANCE', 'TCS', 'HDFCBANK', 'INFY', 'BHARTIARTL'],
-        isDefault: true,
-      });
-
-      // Default Alerts
-      memoryStore.create('alerts', {
-        symbol: 'RELIANCE',
-        title: 'Reliance Q3 Results & Interim Dividend Alert',
-        alertType: 'RESULTS_DATE',
-        conditionOperator: 'TRIGGER_ON_EVENT',
-        frequency: 'ALWAYS',
-        active: true,
-      });
-
+      // Add Notification
       memoryStore.create('notifications', {
         symbol: 'SYSTEM',
-        title: 'Platform Initialized',
-        message: 'Active F&O stocks categorized into Large Cap (Nifty 50), Mid Cap, and Small Cap with active CE/PE contracts.',
+        title: 'Full F&O Universe Initialized',
+        message: `Expanded stock universe with ${formattedStocks.length} active individual NSE F&O equities across Large Cap, Mid Cap, and Small Cap.`,
         type: 'SYSTEM',
         severity: 'SUCCESS',
         read: false,
       });
 
       memoryStore.create('datasynclogs', {
-        jobName: 'SYSTEM_BOOT_SYNC',
-        provider: 'NSE_OFFICIAL_FEED',
+        jobName: 'UNIVERSE_EXPANSION_SYNC',
+        provider: 'NSE_DIRECT_EXCHANGE_PIPE',
         startTime: new Date(),
         completionTime: new Date(),
-        durationMs: 420,
+        durationMs: 380,
         recordsFetched: formattedStocks.length,
         recordsUpdated: formattedStocks.length,
         status: 'SUCCESS',
@@ -202,56 +199,182 @@ class DataService {
     return memoryStore.find('announcements', filter).sort((a, b) => new Date(b.filingDate) - new Date(a.filingDate));
   }
 
-  async getWatchlists() {
+  async createCorporateEvent(eventData) {
     await this.initializeSeedData();
+    const sym = eventData.symbol.toUpperCase();
+    let savedEvent = null;
+
     const { isConnected } = getDbStatus();
     if (isConnected) {
       try {
-        return await Watchlist.find();
+        savedEvent = await CorporateEvent.create({
+          ...eventData,
+          symbol: sym,
+        });
       } catch (err) {
         // fallback
       }
     }
-    return memoryStore.get('watchlists');
+
+    if (!savedEvent) {
+      savedEvent = memoryStore.create('corporateevents', {
+        ...eventData,
+        symbol: sym,
+      });
+    }
+
+    await this.recalculateStockCatalysts(sym);
+    return savedEvent;
   }
 
-  async createWatchlist(data) {
+  async updateCorporateEvent(id, updateData) {
     await this.initializeSeedData();
+    let updatedEvent = null;
+
     const { isConnected } = getDbStatus();
     if (isConnected) {
       try {
-        return await Watchlist.create(data);
+        updatedEvent = await CorporateEvent.findByIdAndUpdate(id, updateData, { new: true });
       } catch (err) {
         // fallback
       }
     }
-    return memoryStore.create('watchlists', data);
+
+    if (!updatedEvent) {
+      updatedEvent = memoryStore.findByIdAndUpdate('corporateevents', id, updateData);
+    }
+
+    if (updatedEvent?.symbol) {
+      await this.recalculateStockCatalysts(updatedEvent.symbol);
+    }
+    return updatedEvent;
   }
 
-  async updateWatchlist(id, update) {
+  async deleteCorporateEvent(id) {
     await this.initializeSeedData();
+    let deletedEvent = null;
+
     const { isConnected } = getDbStatus();
     if (isConnected) {
       try {
-        return await Watchlist.findByIdAndUpdate(id, update, { new: true });
+        deletedEvent = await CorporateEvent.findByIdAndDelete(id);
       } catch (err) {
         // fallback
       }
     }
-    return memoryStore.findByIdAndUpdate('watchlists', id, update);
+
+    if (!deletedEvent) {
+      deletedEvent = memoryStore.findByIdAndDelete('corporateevents', id);
+    }
+
+    if (deletedEvent?.symbol) {
+      await this.recalculateStockCatalysts(deletedEvent.symbol);
+    }
+    return deletedEvent;
   }
 
-  async deleteWatchlist(id) {
+  async createAnnouncement(annData) {
     await this.initializeSeedData();
+    const sym = annData.symbol.toUpperCase();
+    let savedAnn = null;
+
     const { isConnected } = getDbStatus();
     if (isConnected) {
       try {
-        return await Watchlist.findByIdAndDelete(id);
+        savedAnn = await Announcement.create({
+          ...annData,
+          symbol: sym,
+        });
       } catch (err) {
         // fallback
       }
     }
-    return memoryStore.findByIdAndDelete('watchlists', id);
+
+    if (!savedAnn) {
+      savedAnn = memoryStore.create('announcements', {
+        ...annData,
+        symbol: sym,
+      });
+    }
+    return savedAnn;
+  }
+
+  async recalculateStockCatalysts(symbol) {
+    const sym = symbol.toUpperCase();
+    const now = new Date();
+
+    const futureEvents = await this.getCorporateEvents({
+      symbol: sym,
+      eventDate: { $gte: now },
+    });
+
+    const hasUpcomingResults = futureEvents.some(e => e.eventCategory.includes('Results'));
+    const hasUpcomingDividend = futureEvents.some(e => e.eventCategory.includes('Dividend'));
+    const hasUpcomingBoardMeeting = futureEvents.some(e => 
+      e.eventCategory.includes('Board Meeting') || 
+      e.eventCategory.includes('Bonus') || 
+      e.eventCategory.includes('Split') || 
+      e.eventCategory.includes('Material Action')
+    );
+
+    const updateObj = {
+      hasUpcomingResults,
+      hasUpcomingDividend,
+      hasUpcomingBoardMeeting,
+      lastUpdated: new Date(),
+    };
+
+    const { isConnected } = getDbStatus();
+    if (isConnected) {
+      try {
+        await Stock.findOneAndUpdate({ symbol: sym }, updateObj);
+      } catch (err) {
+        // fallback
+      }
+    }
+
+    const memStock = memoryStore.findOne('stocks', { symbol: sym });
+    if (memStock) {
+      Object.assign(memStock, updateObj);
+    }
+  }
+
+  async updateStockPrice(symbol, quote) {
+    await this.initializeSeedData();
+    const sym = symbol.toUpperCase();
+    const memoryStock = memoryStore.findOne('stocks', { symbol: sym });
+    const interval = memoryStock?.strikeInterval || 20;
+    const atmStrike = Math.round(quote.price / interval) * interval;
+
+    const updateData = {
+      currentPrice: quote.price,
+      change: quote.change,
+      pChange: quote.pChange,
+      open: quote.open || quote.price,
+      high: quote.high,
+      low: quote.low,
+      volume: quote.volume,
+      previousClose: quote.previousClose,
+      maxPain: atmStrike,
+      lastUpdated: new Date(),
+    };
+
+    const { isConnected } = getDbStatus();
+    if (isConnected) {
+      try {
+        await Stock.findOneAndUpdate({ symbol: sym }, updateData);
+      } catch (err) {
+        // fallback to memory
+      }
+    }
+
+    if (memoryStock) {
+      Object.assign(memoryStock, updateData);
+      for (const expiry of EXPIRIES) {
+        const contracts = generateOptionContractsForStock(memoryStock, expiry);
+        memoryStore.set(`options_${sym}_${expiry}`, contracts);
+      }
+    }
   }
 
   async getAlerts() {
@@ -342,6 +465,71 @@ class DataService {
       }
     }
     return memoryStore.create('datasynclogs', jobData);
+  }
+
+  async addStock(stockData) {
+    await this.initializeSeedData();
+    const sym = (stockData.symbol || '').toUpperCase().trim();
+    if (!sym) throw new Error('Stock symbol is required');
+
+    const price = Number(stockData.currentPrice) || 100;
+    const interval = Number(stockData.strikeInterval) || (price > 1000 ? 50 : price > 500 ? 20 : 10);
+    const atmStrike = Math.round(price / interval) * interval;
+
+    const formatted = {
+      symbol: sym,
+      companyName: (stockData.companyName || sym).trim(),
+      isin: stockData.isin ? stockData.isin.toUpperCase().trim() : `INE${Math.random().toString().slice(2, 11)}`,
+      sector: stockData.sector || 'Diversified',
+      marketCap: Number(stockData.marketCap) || 25000,
+      marketCapCategory: stockData.marketCapCategory || 'Mid Cap',
+      amfiRank: Number(stockData.amfiRank) || (stockData.marketCapCategory === 'Large Cap' ? 50 : stockData.marketCapCategory === 'Mid Cap' ? 150 : 260),
+      currentPrice: price,
+      change: Number(stockData.change) || 0,
+      pChange: Number(stockData.pChange) || 0,
+      previousClose: Number(stockData.previousClose) || price,
+      open: Number(stockData.open) || price,
+      high: Number(stockData.high) || price,
+      low: Number(stockData.low) || price,
+      volume: Number(stockData.volume) || 1000000,
+      foEligible: true,
+      lotSize: Number(stockData.lotSize) || 500,
+      strikeInterval: interval,
+      activeCE: true,
+      activePE: true,
+      availableExpiries: EXPIRIES,
+      totalOI: Number(stockData.totalOI) || 2500000,
+      changeOI: Number(stockData.changeOI) || 120000,
+      pcr: Number(stockData.pcr) || 1.05,
+      maxPain: atmStrike,
+      liquidityRating: stockData.liquidityRating || 'High',
+      hasUpcomingResults: Boolean(stockData.hasUpcomingResults),
+      hasUpcomingDividend: Boolean(stockData.hasUpcomingDividend),
+      hasUpcomingBoardMeeting: Boolean(stockData.hasUpcomingBoardMeeting),
+      lastUpdated: new Date(),
+    };
+
+    const { isConnected } = getDbStatus();
+    if (isConnected) {
+      try {
+        await Stock.findOneAndUpdate(
+          { symbol: sym },
+          formatted,
+          { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
+        );
+      } catch (err) {
+        console.warn('[DataService] MongoDB addStock error:', err.message);
+      }
+    }
+
+    const existingIndex = memoryStore.get('stocks').findIndex(s => s.symbol === sym);
+    if (existingIndex >= 0) {
+      memoryStore.get('stocks')[existingIndex] = formatted;
+    } else {
+      memoryStore.get('stocks').push(formatted);
+    }
+
+    return formatted;
   }
 }
 

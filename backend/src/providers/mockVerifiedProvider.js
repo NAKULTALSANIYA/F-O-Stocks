@@ -38,7 +38,16 @@ class MockVerifiedDataProvider extends BaseMarketDataProvider {
   }
 
   async getOptionChain(symbol, expiryDate = EXPIRIES[0]) {
-    const stock = STOCKS_DATA.find(s => s.symbol.toUpperCase() === symbol.toUpperCase());
+    let stock = null;
+    try {
+      const dataService = require('../services/dataService');
+      stock = await dataService.getStockBySymbol(symbol);
+    } catch {
+      // fallback
+    }
+    if (!stock) {
+      stock = STOCKS_DATA.find(s => s.symbol.toUpperCase() === symbol.toUpperCase());
+    }
     if (!stock) return null;
 
     const contracts = generateOptionContractsForStock(stock, expiryDate);
