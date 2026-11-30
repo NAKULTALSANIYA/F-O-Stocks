@@ -121,6 +121,9 @@ process.on('unhandledRejection', (err) => {
   console.error('[Unhandled Rejection]', err.message);
 });
 
-startServer();
+// Auto-start server when run directly
+if (require.main === module) {
+  startServer();
+}
 
-module.exports = { app, server };
+module.exports = { app, server, startServer };

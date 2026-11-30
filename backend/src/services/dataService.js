@@ -20,6 +20,11 @@ const {
 class DataService {
   constructor() {
     this.initialized = false;
+    this.dbWriteMetrics = {
+      writesAttempted: 0,
+      writesExecuted: 0,
+      writesSkippedUnchanged: 0,
+    };
   }
 
   async initializeSeedData() {
@@ -339,12 +344,40 @@ class DataService {
     }
   }
 
+  getDbWriteMetrics() {
+    const total = this.dbWriteMetrics.writesAttempted;
+    const savedPct = total > 0
+      ? Number(((this.dbWriteMetrics.writesSkippedUnchanged / total) * 100).toFixed(1))
+      : 0;
+    return {
+      ...this.dbWriteMetrics,
+      savedWritesRatioPct: savedPct,
+    };
+  }
+
   async updateStockPrice(symbol, quote) {
     await this.initializeSeedData();
     const sym = symbol.toUpperCase();
+    this.dbWriteMetrics.writesAttempted++;
+
     const memoryStock = memoryStore.findOne('stocks', { symbol: sym });
     const interval = memoryStock?.strikeInterval || 20;
     const atmStrike = Math.round(quote.price / interval) * interval;
+
+    // Smart Non-Redundant Check: If price and volume haven't changed, skip heavy MongoDB write
+    if (memoryStock) {
+      const priceUnchanged = Math.abs(Number(memoryStock.currentPrice || 0) - Number(quote.price || 0)) < 0.001;
+      const volumeUnchanged = memoryStock.volume === quote.volume;
+      const changeUnchanged = Math.abs(Number(memoryStock.change || 0) - Number(quote.change || 0)) < 0.001;
+
+      if (priceUnchanged && volumeUnchanged && changeUnchanged) {
+        this.dbWriteMetrics.writesSkippedUnchanged++;
+        memoryStock.lastUpdated = new Date();
+        return { updated: false, reason: 'PRICE_VOLUME_UNCHANGED' };
+      }
+    }
+
+    this.dbWriteMetrics.writesExecuted++;
 
     const updateData = {
       currentPrice: quote.price,
@@ -369,12 +402,19 @@ class DataService {
     }
 
     if (memoryStock) {
+      const prevAtm = memoryStock.atmStrike || Math.round((memoryStock.currentPrice || 0) / interval) * interval;
       Object.assign(memoryStock, updateData);
-      for (const expiry of EXPIRIES) {
-        const contracts = generateOptionContractsForStock(memoryStock, expiry);
-        memoryStore.set(`options_${sym}_${expiry}`, contracts);
+
+      // Only regenerate multi-strike contracts when the price or ATM strike shifts
+      if (prevAtm !== atmStrike || Math.abs(memoryStock.currentPrice - quote.price) > 0.5) {
+        for (const expiry of EXPIRIES) {
+          const contracts = generateOptionContractsForStock(memoryStock, expiry);
+          memoryStore.set(`options_${sym}_${expiry}`, contracts);
+        }
       }
     }
+
+    return { updated: true };
   }
 
   async getAlerts() {

@@ -26,7 +26,7 @@ export const Navbar = ({
   totalUniverseCount,
 }) => {
   const navigate = useNavigate();
-  const { isConnected, liveIndices } = useSocket();
+  const { isConnected, liveIndices, marketStatus } = useSocket();
   const { theme, toggleTheme, isDark } = useTheme();
 
   const nifty = liveIndices?.nifty50;
@@ -201,7 +201,7 @@ export const Navbar = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               onFocus={() => searchQuery && setSearchOpen(true)}
-              placeholder="Search 166 F&O symbols, names, or ISINs (Press '/' to focus)..."
+              placeholder="Search 207 F&O symbols, names, or ISINs (Press '/' to focus)..."
               className="w-full bg-[#111C2C] border border-[#223148] rounded-md pl-9 pr-8 py-1.5 text-xs text-[#F1F5F9] placeholder-[#94A3B8]/60 focus:outline-none focus:border-[#4F8CFF] transition font-sans"
             />
             <span className="absolute right-2.5 top-2 text-[10px] font-mono text-[#94A3B8] bg-[#080D17] border border-[#223148] px-1 rounded">
@@ -257,17 +257,32 @@ export const Navbar = ({
         {/* Right Navigation Controls */}
         <div className="flex items-center space-x-2.5">
           {/* Market Status & IST Clock */}
-          <div className="hidden lg:flex items-center space-x-2 bg-[#111C2C] px-2.5 py-1 rounded border border-[#223148] text-xs font-mono-nums">
-            <span className={`w-2 h-2 rounded-full ${isMarketOpen ? 'bg-[#00C087] live-pulse' : 'bg-slate-500'}`}></span>
-            <span className="text-white font-semibold text-[11px]">
-              {isMarketOpen ? 'NSE OPEN' : 'NSE CLOSED'}
-            </span>
-            <span className="text-[#223148]">|</span>
-            <div className="flex items-center space-x-1 text-[#94A3B8] text-[11px]">
-              <Clock className="w-3 h-3 text-[#94A3B8]" />
-              <span>{currentTime || '09:15:00 AM IST'}</span>
-            </div>
-          </div>
+          {(() => {
+            const effectiveOpen = marketStatus !== null && marketStatus !== undefined ? marketStatus.isOpen : isMarketOpen;
+            const statusLabel = effectiveOpen
+              ? 'NSE OPEN'
+              : (marketStatus?.isPreMarket ? 'NSE PRE-OPEN' : 'NSE CLOSED');
+            const tooltipTitle = marketStatus?.statusMessage
+              ? `${marketStatus.statusMessage} • ${marketStatus.nextEvent || ''}`
+              : (effectiveOpen ? 'Regular Trading Session Active' : 'Market Closed');
+
+            return (
+              <div
+                className="hidden lg:flex items-center space-x-2 bg-[#111C2C] px-2.5 py-1 rounded border border-[#223148] text-xs font-mono-nums cursor-help"
+                title={tooltipTitle}
+              >
+                <span className={`w-2 h-2 rounded-full ${effectiveOpen ? 'bg-[#00C087] live-pulse' : 'bg-slate-500'}`}></span>
+                <span className={`font-semibold text-[11px] ${effectiveOpen ? 'text-[#00C087]' : 'text-slate-300'}`}>
+                  {statusLabel}
+                </span>
+                <span className="text-[#223148]">|</span>
+                <div className="flex items-center space-x-1 text-[#94A3B8] text-[11px]">
+                  <Clock className="w-3 h-3 text-[#94A3B8]" />
+                  <span>{currentTime || '09:15:00 AM IST'}</span>
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Provider Feed Status (Temporarily commented out for future use) */}
           {/*

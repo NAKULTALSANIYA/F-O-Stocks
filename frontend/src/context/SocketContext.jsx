@@ -46,6 +46,7 @@ export const SocketProvider = ({ children }) => {
   const [latestTicks, setLatestTicks] = useState({});
   const [liveIndices, setLiveIndices] = useState(DEFAULT_INDICES);
   const [liveAlerts, setLiveAlerts] = useState([]);
+  const [marketStatus, setMarketStatus] = useState(null);
 
   useEffect(() => {
     // Initial fetch of live indices via REST
@@ -118,6 +119,12 @@ export const SocketProvider = ({ children }) => {
       setLiveAlerts(prev => [alertData, ...prev.slice(0, 19)]);
     });
 
+    socketInstance.on('market:status', (statusData) => {
+      if (statusData) {
+        setMarketStatus(statusData);
+      }
+    });
+
     setSocket(socketInstance);
 
     return () => {
@@ -145,6 +152,7 @@ export const SocketProvider = ({ children }) => {
         liveIndices,
         latestTicks,
         liveAlerts,
+        marketStatus,
         subscribeToStock,
         unsubscribeFromStock,
       }}

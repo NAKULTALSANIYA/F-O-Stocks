@@ -5,6 +5,8 @@
  */
 
 const { TICKER_MAPPINGS } = require('../utils/fnoUniverseData');
+const marketHoursUtil = require('../utils/marketHoursUtil');
+const cacheService = require('./cacheService');
 
 // Baseline benchmark indices
 const DEFAULT_INDICES = {
@@ -56,6 +58,11 @@ class LiveMarketService {
     this.timer = null;
     this.lastFetchSuccess = new Date();
     this.isSyncing = false;
+    this.initialSyncDone = false;
+    this.syncCycleCount = 0;
+    this.lastSyncSkippedDueToClosed = false;
+    this.lastSyncRecordsUpdated = 0;
+    this.lastSyncRecordsSkipped = 0;
     this.syncStats = {
       totalDiscovered: 269,
       totalVerified: 269,
@@ -78,6 +85,29 @@ class LiveMarketService {
       totalVerified: this.stockQuotes.size || 269,
       lastSync: this.lastFetchSuccess ? this.lastFetchSuccess.toISOString() : new Date().toISOString(),
       activeOptionContracts: 269 * 3 * 25 * 2,
+    };
+  }
+
+  getMarketSyncSummary(dataService) {
+    const marketStatus = marketHoursUtil.getMarketStatus();
+    const cacheStats = cacheService.getStats();
+    const dbWrites = dataService?.getDbWriteMetrics ? dataService.getDbWriteMetrics() : null;
+
+    return {
+      marketStatus,
+      scheduler: {
+        initialSyncDone: this.initialSyncDone,
+        syncCycleCount: this.syncCycleCount,
+        isSyncing: this.isSyncing,
+        lastSyncSkippedDueToClosed: this.lastSyncSkippedDueToClosed,
+        lastFetchSuccess: this.lastFetchSuccess.toISOString(),
+        lastSyncRecordsUpdated: this.lastSyncRecordsUpdated,
+        lastSyncRecordsSkipped: this.lastSyncRecordsSkipped,
+        activeStockQuotesInMemory: this.stockQuotes.size,
+      },
+      cache: cacheStats,
+      dbWrites,
+      provider: this.syncStats,
     };
   }
 
@@ -119,12 +149,36 @@ class LiveMarketService {
     }
   }
 
-  async syncAllLiveQuotes(dataService, io) {
-    if (this.isSyncing) return;
+  async syncAllLiveQuotes(dataService, io, force = false) {
+    if (this.isSyncing) return { status: 'ALREADY_SYNCING' };
+
+    const isMarketOpen = marketHoursUtil.isMarketOpen();
+
+    // Market Closed & Not Forced: Skip and sleep to preserve external API quota
+    if (!isMarketOpen && !force && this.initialSyncDone) {
+      this.lastSyncSkippedDueToClosed = true;
+      const status = marketHoursUtil.getMarketStatus();
+      if (io) {
+        io.emit('market:status', status);
+      }
+      return {
+        status: 'SKIPPED_MARKET_CLOSED',
+        session: status.session,
+        message: status.statusMessage,
+        nextEvent: status.nextEvent,
+      };
+    }
+
     this.isSyncing = true;
+    this.lastSyncSkippedDueToClosed = false;
     const startMs = Date.now();
+    let updatedCount = 0;
+    let skippedCount = 0;
 
     try {
+      const ttlIndices = marketHoursUtil.getOptimalTTL('INDICES');
+      const ttlQuote = marketHoursUtil.getOptimalTTL('QUOTE');
+
       // 1. Fetch benchmark indices
       const [niftyData, sensexData, bankNiftyData] = await Promise.all([
         this.fetchSingleQuote('^NSEI'),
@@ -156,8 +210,12 @@ class LiveMarketService {
         };
       }
 
+      // Cache indices in TTL cache
+      cacheService.set('market:indices', this.indices, ttlIndices);
+
       if (io) {
         io.emit('market:indices', this.indices);
+        io.emit('market:status', marketHoursUtil.getMarketStatus());
       }
 
       // 2. Fetch all stocks in batched chunks to prevent rate limiting
@@ -170,9 +228,17 @@ class LiveMarketService {
           const quote = await this.fetchSingleQuote(ticker);
           if (quote) {
             this.stockQuotes.set(meta.symbol, quote);
+            cacheService.set(`quote:${meta.symbol}`, quote, ttlQuote);
+
             if (dataService) {
-              await dataService.updateStockPrice(meta.symbol, quote);
+              const res = await dataService.updateStockPrice(meta.symbol, quote);
+              if (res && res.updated) {
+                updatedCount++;
+              } else {
+                skippedCount++;
+              }
             }
+
             if (io) {
               io.emit('stock:tick', {
                 symbol: meta.symbol,
@@ -197,23 +263,71 @@ class LiveMarketService {
       this.lastFetchSuccess = new Date();
       this.syncStats.providerLatencyMs = Date.now() - startMs;
       this.syncStats.lastSync = this.lastFetchSuccess.toISOString();
-      this.syncStats.totalVerified = this.stockQuotes.size > 0 ? this.stockQuotes.size : 166;
+      this.syncStats.totalVerified = this.stockQuotes.size > 0 ? this.stockQuotes.size : 207;
+      this.lastSyncRecordsUpdated = updatedCount;
+      this.lastSyncRecordsSkipped = skippedCount;
+      this.syncCycleCount++;
+      this.initialSyncDone = true;
+
+      // Invalidate option chains cache when prices are updated
+      if (updatedCount > 0) {
+        cacheService.delPattern('option_chain:*');
+        cacheService.delPattern('straddle_scanner:*');
+      }
+
+      console.log(`[LiveMarketService] Sync Cycle #${this.syncCycleCount} completed in ${this.syncStats.providerLatencyMs}ms (DB Writes: ${updatedCount} executed, ${skippedCount} skipped unchanged)`);
+
+      return {
+        status: 'SUCCESS',
+        durationMs: this.syncStats.providerLatencyMs,
+        recordsUpdated: updatedCount,
+        recordsSkipped: skippedCount,
+        totalQuotes: this.stockQuotes.size,
+      };
     } catch (err) {
       console.warn('[LiveMarketService] Background sync error:', err.message);
+      return { status: 'ERROR', error: err.message };
     } finally {
       this.isSyncing = false;
     }
   }
 
-  startPeriodicSync(dataService, io, intervalMs = 30000) {
+  startPeriodicSync(dataService, io) {
     if (this.timer) clearInterval(this.timer);
 
-    // Initial immediate sync
-    this.syncAllLiveQuotes(dataService, io);
+    console.log('[LiveMarketService] Starting Market-Hours Aware Real-Time Sync Scheduler...');
 
-    this.timer = setInterval(() => {
-      this.syncAllLiveQuotes(dataService, io);
-    }, intervalMs);
+    // 1. Initial baseline sync on boot to guarantee accurate prices
+    this.syncAllLiveQuotes(dataService, io, true).catch(err => {
+      console.warn('[LiveMarketService] Initial boot quote sync warning:', err.message);
+    });
+
+    // 2. Market-Hours evaluation loop running every 30 seconds
+    const EVALUATION_INTERVAL_MS = 30000;
+    let lastClosedKeepaliveTime = Date.now();
+
+    this.timer = setInterval(async () => {
+      const isMarketOpen = marketHoursUtil.isMarketOpen();
+      const status = marketHoursUtil.getMarketStatus();
+
+      // Emit market status snapshot to all connected traders
+      if (io) {
+        io.emit('market:status', status);
+      }
+
+      if (isMarketOpen) {
+        // Market is OPEN: Run regular 1-minute live sync
+        await this.syncAllLiveQuotes(dataService, io, false);
+      } else {
+        // Market is CLOSED: Relaxed mode (only sync once every 30 minutes for off-hours post-settlement updates)
+        const now = Date.now();
+        if (now - lastClosedKeepaliveTime >= 30 * 60 * 1000) {
+          lastClosedKeepaliveTime = now;
+          console.log(`[LiveMarketService] Market Closed. Running 30-min relaxed keepalive sync...`);
+          await this.syncAllLiveQuotes(dataService, io, true);
+        }
+      }
+    }, EVALUATION_INTERVAL_MS);
   }
 
   stop() {

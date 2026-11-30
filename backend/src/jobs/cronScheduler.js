@@ -1,6 +1,7 @@
 const cron = require('node-cron');
 const dataService = require('../services/dataService');
 const providerManager = require('../providers/providerManager');
+const marketHoursUtil = require('../utils/marketHoursUtil');
 
 class CronScheduler {
   constructor(io) {
@@ -11,39 +12,18 @@ class CronScheduler {
   start() {
     console.log('[CronScheduler] Initializing automated background sync jobs...');
 
-    // 1. F&O Market Quotes & Option Tick Refresh (Every 1 minute during active hours)
-    const quoteSyncJob = cron.schedule('*/1 * * * *', async () => {
-      const startTime = new Date();
+    // 1. Real-Time Market Status & Active Session Heartbeat (Every 1 minute)
+    const marketStatusJob = cron.schedule('*/1 * * * *', async () => {
       try {
-        const stocks = await dataService.getStocks();
-        // Emulate realistic live fluctuations for active F&O symbols
-        stocks.forEach(stock => {
-          const deltaPct = (Math.random() * 0.4 - 0.2); // +/- 0.2%
-          const priceChange = Number((stock.currentPrice * (deltaPct / 100)).toFixed(2));
-          stock.currentPrice = Number((stock.currentPrice + priceChange).toFixed(2));
-          stock.change = Number((stock.change + priceChange).toFixed(2));
-          stock.pChange = Number(((stock.change / (stock.currentPrice - stock.change)) * 100).toFixed(2));
-          stock.lastUpdated = new Date();
-        });
-
-        // Broadcast real-time ticker update to connected traders
+        const status = marketHoursUtil.getMarketStatus();
         if (this.io) {
-          this.io.emit('market:tick', {
-            timestamp: new Date().toISOString(),
-            updatedCount: stocks.length,
-            sample: stocks.slice(0, 5).map(s => ({
-              symbol: s.symbol,
-              price: s.currentPrice,
-              change: s.change,
-              pChange: s.pChange,
-            })),
-          });
+          this.io.emit('market:status', status);
         }
       } catch (err) {
-        console.error('[CronScheduler] Quote tick error:', err.message);
+        console.error('[CronScheduler] Market status heartbeat error:', err.message);
       }
     });
-    this.jobs.push(quoteSyncJob);
+    this.jobs.push(marketStatusJob);
 
     // 2. Automated Corporate Announcements & Results Calendar Sync (Every 15 minutes & on boot)
     const filingService = require('../services/automatedFilingIngestionService');

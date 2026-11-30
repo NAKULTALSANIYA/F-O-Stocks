@@ -2,6 +2,8 @@ const providerManager = require('../providers/providerManager');
 const dataService = require('../services/dataService');
 const { sendSuccess, sendError, paginate } = require('../utils/responseFormatter');
 const { calculateOptionPrice, calculateGreeks } = require('../utils/blackScholes');
+const cacheService = require('../services/cacheService');
+const marketHoursUtil = require('../utils/marketHoursUtil');
 
 // @desc    Scan and rank ATM Straddles across all 269 F&O stocks
 // @route   GET /api/options/scanner/straddles
@@ -18,6 +20,13 @@ const getStraddleScanner = async (req, res) => {
       page = 1,
       limit = 500,
     } = req.query;
+
+    const cacheKey = `straddle_scanner:${tab}:${category || 'all'}:${search || ''}:${maxMove || ''}:${maxOutlay || ''}:${sort}:${order}:${page}:${limit}`;
+    const ttlStraddle = marketHoursUtil.getOptimalTTL('OPTION_CHAIN');
+    const cachedScanner = cacheService.get(cacheKey);
+    if (cachedScanner) {
+      return sendSuccess(res, cachedScanner, 'Option straddle scanner results retrieved (Cached)');
+    }
 
     const allStocks = await dataService.getStocks();
     const { EXPIRIES } = require('../utils/fnoUniverseData');
@@ -146,12 +155,15 @@ const getStraddleScanner = async (req, res) => {
 
     const paginated = paginate(items, page, limit);
 
-    return sendSuccess(res, {
+    const payload = {
       summary,
       straddles: paginated.results,
       results: paginated.results,
       pagination: paginated.pagination,
-    }, 'Option straddle scanner results retrieved successfully');
+    };
+    cacheService.set(cacheKey, payload, ttlStraddle);
+
+    return sendSuccess(res, payload, 'Option straddle scanner results retrieved successfully');
   } catch (err) {
     return sendError(res, err.message, 500);
   }
@@ -163,20 +175,30 @@ const getOptionChain = async (req, res) => {
   try {
     const { symbol } = req.params;
     const { expiry } = req.query;
+    const sym = symbol.toUpperCase();
 
-    const stock = await dataService.getStockBySymbol(symbol);
+    const stock = await dataService.getStockBySymbol(sym);
     if (!stock) {
-      return sendError(res, `Stock ${symbol} is not currently an eligible NSE F&O security`, 404);
+      return sendError(res, `Stock ${sym} is not currently an eligible NSE F&O security`, 404);
+    }
+
+    const expiryDate = expiry || stock.availableExpiries[0];
+    const cacheKey = `option_chain:${sym}:${expiryDate}`;
+    const ttl = marketHoursUtil.getOptimalTTL('OPTION_CHAIN');
+
+    const cachedChain = cacheService.get(cacheKey);
+    if (cachedChain) {
+      return sendSuccess(res, { ...cachedChain, isCached: true }, 'Option chain retrieved from cache');
     }
 
     const activeProvider = providerManager.getActiveProvider();
-    const expiryDate = expiry || stock.availableExpiries[0];
-    const chainData = await activeProvider.getOptionChain(symbol, expiryDate);
+    const chainData = await activeProvider.getOptionChain(sym, expiryDate);
 
     if (!chainData) {
-      return sendError(res, `Could not generate or fetch option chain for ${symbol} on ${expiryDate}`, 500);
+      return sendError(res, `Could not generate or fetch option chain for ${sym} on ${expiryDate}`, 500);
     }
 
+    cacheService.set(cacheKey, chainData, ttl);
     return sendSuccess(res, chainData, 'Option chain retrieved successfully');
   } catch (err) {
     return sendError(res, err.message, 500);
@@ -188,16 +210,26 @@ const getOptionChain = async (req, res) => {
 const getExpiries = async (req, res) => {
   try {
     const { symbol } = req.params;
-    const stock = await dataService.getStockBySymbol(symbol);
-    if (!stock) {
-      return sendError(res, `Stock ${symbol} not found`, 404);
+    const sym = symbol.toUpperCase();
+    const cacheKey = `expiries:${sym}`;
+    const cachedExpiries = cacheService.get(cacheKey);
+    if (cachedExpiries) {
+      return sendSuccess(res, cachedExpiries, 'Expiries retrieved from cache');
     }
 
-    return sendSuccess(res, {
+    const stock = await dataService.getStockBySymbol(sym);
+    if (!stock) {
+      return sendError(res, `Stock ${sym} not found`, 404);
+    }
+
+    const payload = {
       symbol: stock.symbol,
       expiries: stock.availableExpiries || [],
       currentExpiry: stock.availableExpiries ? stock.availableExpiries[0] : null,
-    });
+    };
+    cacheService.set(cacheKey, payload, marketHoursUtil.getOptimalTTL('EXPIRIES'));
+
+    return sendSuccess(res, payload, 'Expiries retrieved successfully');
   } catch (err) {
     return sendError(res, err.message, 500);
   }
@@ -208,15 +240,22 @@ const getExpiries = async (req, res) => {
 const getOptionSummary = async (req, res) => {
   try {
     const { symbol } = req.params;
-    const stock = await dataService.getStockBySymbol(symbol);
+    const sym = symbol.toUpperCase();
+    const cacheKey = `option_summary:${sym}`;
+    const cachedSummary = cacheService.get(cacheKey);
+    if (cachedSummary) {
+      return sendSuccess(res, cachedSummary, 'Option summary retrieved from cache');
+    }
+
+    const stock = await dataService.getStockBySymbol(sym);
     if (!stock) {
-      return sendError(res, `Stock ${symbol} not found`, 404);
+      return sendError(res, `Stock ${sym} not found`, 404);
     }
 
     const activeProvider = providerManager.getActiveProvider();
-    const chainData = await activeProvider.getOptionChain(symbol, stock.availableExpiries[0]);
+    const chainData = await activeProvider.getOptionChain(sym, stock.availableExpiries[0]);
 
-    return sendSuccess(res, {
+    const payload = {
       symbol: stock.symbol,
       underlyingPrice: stock.currentPrice,
       lotSize: stock.lotSize,
@@ -229,7 +268,10 @@ const getOptionSummary = async (req, res) => {
       highestPutOIStrike: chainData.highestPutOIStrike,
       providerStatus: chainData.providerStatus,
       lastUpdated: chainData.lastUpdated,
-    });
+    };
+    cacheService.set(cacheKey, payload, marketHoursUtil.getOptimalTTL('OPTION_CHAIN'));
+
+    return sendSuccess(res, payload, 'Option summary retrieved successfully');
   } catch (err) {
     return sendError(res, err.message, 500);
   }
